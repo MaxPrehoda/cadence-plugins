@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      [hidden] { display: none !important; }
+      body { font-size: 13px; }
+      p, pre, h2 { margin: 0; }
+      .empty { padding: 12px 10px; color: var(--text-muted); }
+
+      .card { display: flex; flex-direction: column; gap: 8px; padding: 12px 10px; }
+      .card + .card { border-top: 1px solid var(--border-subtle); }
+      .head { display: flex; align-items: baseline; gap: 8px; }
+      .head h2 { flex: 1; min-width: 0; font-size: inherit; }
+      .go {
+        display: block; width: 100%; height: auto; padding: 0; border: none; background: none;
+        color: var(--text-primary); font: inherit; font-weight: 600; text-align: left;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .go:hover { background: none; text-decoration: underline; }
+      .waited { flex: none; color: var(--status-needs); font-variant-numeric: tabular-nums; }
+      .where, .auto, .note { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+      .where { margin-top: -6px; }
+      .prompt { color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+      .details {
+        max-height: 180px; overflow: auto; padding: 8px; border-radius: 6px;
+        background: var(--bg-surface); color: var(--text-secondary);
+        font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere;
+      }
+      .options { display: flex; flex-direction: column; gap: 6px; }
+      .options button {
+        width: 100%; height: auto; min-height: 28px; padding: 5px 10px;
+        border: 1px solid var(--border-medium); border-radius: 6px;
+        background: var(--bg-elevated); color: var(--text-primary);
+        font: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere;
+      }
+      .options button:hover:enabled { background: var(--bg-hover); }
+      .reply { display: flex; gap: 6px; margin: 0; }
+      .reply input { flex: 1; min-width: 0; }
+      .reply button { flex: none; }
+      button:disabled, input:disabled { opacity: 0.5; }
+      .note.refused { color: var(--status-error); }
+    </style>
+  </head>
+  <body>
+    <p class="empty" id="empty" hidden></p>
+    <main id="list"></main>
+
+    <template id="card">
+      <article class="card">
+        <div class="head">
+          <h2><button type="button" class="go"></button></h2>
+          <span class="waited"></span>
+        </div>
+        <p class="where"></p>
+        <p class="prompt"></p>
+        <pre class="details"></pre>
+        <div class="options"></div>
+        <form class="reply">
+          <input type="text" aria-label="Your own answer" placeholder="Answer in your own words" autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+        <p class="auto"></p>
+        <p class="note" role="status"></p>
+      </article>
+    </template>
+
+    <script>
+      const list = document.getElementById("list");
+      const empty = document.getElementById("empty");
+      const template = document.getElementById("card");
+
+      // One card per question, kept while it is asked: a state change must not
+      // throw away a half-typed answer or the button under the pointer.
+      const cards = new Map();
+
+      // Answering takes a card away and the next one slides under the pointer, so
+      // clicks don't count for a moment, or a double click would answer that one too.
+      let ignoreClicksUntil = 0;
+      const buttonsMoved = () => { ignoreClicksUntil = Date.now() + 400; };
+
+      // Same as in times.html.
+      function waited(since) {
+        const minutes = Math.floor((Date.now() - since) / 60_000);
+        if (minutes < 1) return "<1m";
+        if (minutes < 60) return `${minutes}m`;
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24) return `${hours}h ${minutes % 60}m`;
+        return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+      }
+
+      // Writes only a change, and hides a line with nothing on it.
+      function setText(element, text) {
+        const words = text ? String(text) : "";
+        if (element.textContent !== words) element.textContent = words;
+        element.hidden = !words;
+      }
+
+      function setNote(card, text, refused = false) {
+        setText(card.note, text);
+        card.note.classList.toggle("refused", refused);
+      }
+
+      function setBusy(card, busy) {
+        card.busy = busy;
+        clearTimeout(card.timer);
+        for (const control of card.root.querySelectorAll(".options button, .reply *")) {
+          control.disabled = busy;
+        }
+      }
+
+      async function answer(card, reply) {
+        if (card.busy || Date.now() < ignoreClicksUntil) return;
+        const { asked } = card;
+        setBusy(card, true);
+        setNote(card, "Answering…");
+        try {
+          await cadence.answer(card.pane, reply);
+        } catch (reason) {
+          setBusy(card, false);
+          setNote(card, reason?.message ?? String(reason), true);
+          return;
+        }
+        if (card.asked !== asked) return; // already on its next question
+        // The card goes once the agent moves on. If it doesn't, let them try again.
+        card.timer = setTimeout(() => {
+          setBusy(card, false);
+          setNote(card, "It is still asking. Try again, or click its name to go to it.");
+        }, 5000);
+      }
+
+      function makeCard(pane) {
+        const root = template.content.firstElementChild.cloneNode(true);
+        const find = (name) => root.querySelector(`.${name}`);
+        const card = {
+          pane, root, busy: false, timer: 0, asked: "", question: null,
+          go: find("go"), waited: find("waited"), where: find("where"), prompt: find("prompt"),
+          details: find("details"), options: find("options"), reply: find("reply"),
+          input: root.querySelector("input"), auto: find("auto"), note: find("note"),
+        };
+        setNote(card, "");
+        card.go.onclick = () => cadence.focus(pane);
+        card.reply.onsubmit = (event) => {
+          event.preventDefault();
+          const words = card.input.value.trim();
+          if (words) answer(card, words);
+        };
+        return card;
+      }
+
+      function makeOption(card, label, index) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.onclick = () => answer(card, index + 1);
+        return button;
+      }
+
+      function fillCard(card, question, pane, project) {
+        card.question = question;
+        setText(card.go, pane?.title || pane?.agent || "Agent");
+        card.go.title = `Go to ${card.go.textContent}`;
+        setText(card.where, [pane?.agent, project?.name, question.tool].filter(Boolean).join(" · "));
+        setText(card.details, question.details);
+        setText(
+          card.prompt,
+          question.prompt || (question.details ? "" : "Cadence can't read what it is asking. Click its name to go to it."),
+        );
+        card.reply.hidden = question.unread;
+
+        const asked = JSON.stringify([question.prompt, question.options]);
+        if (asked === card.asked) return;
+        const first = !card.asked;
+        card.asked = asked;
+        card.options.replaceChildren(...question.options.map((label, i) => makeOption(card, label, i)));
+        card.options.hidden = !question.options.length;
+        if (first) return;
+        buttonsMoved();
+        if (card.busy) {
+          card.input.value = "";
+          setBusy(card, false);
+        }
+        setNote(card, "");
+      }
+
+      function tick() {
+        for (const card of cards.values()) {
+          const { since, answersAt } = card.question;
+          setText(card.waited, since ? waited(since) : "");
+          const seconds = answersAt ? Math.ceil((answersAt - Date.now()) / 1000) : null;
+          setText(
+            card.auto,
+            seconds === null ? "" : seconds > 0 ? `Cadence answers by itself in ${seconds}s` : "Cadence is answering…",
+          );
+        }
+      }
+
+      cadence.onState(({ panes, projects, questions }) => {
+        const asking = new Set(questions.map((q) => q.pane));
+        const waiting = [
+          ...[...questions].sort((a, b) => a.since - b.since),
+          // Blocked, but with no question Cadence could read.
+          ...panes
+            .filter((p) => p.state === "blocked" && !asking.has(p.id))
+            .map((p) => ({ pane: p.id, prompt: p.message, options: [], unread: true })),
+        ].map((q) => ({ unread: false, ...q, key: `${q.pane} ${q.since ?? "unread"}` }));
+
+        const keys = new Set(waiting.map((q) => q.key));
+        for (const [key, card] of cards) {
+          if (keys.has(key)) continue;
+          clearTimeout(card.timer);
+          card.root.remove();
+          cards.delete(key);
+          buttonsMoved();
+        }
+
+        waiting.forEach((question, i) => {
+          let card = cards.get(question.key);
+          if (!card) {
+            card = makeCard(question.pane);
+            cards.set(question.key, card);
+          }
+          const pane = panes.find((p) => p.id === question.pane);
+          fillCard(card, question, pane, projects.find((p) => p.id === pane?.project || p.name === pane?.project));
+          // Moving a card would drop the focus from the answer being typed in it.
+          const there = list.children[i];
+          if (there === card.root) return;
+          if (there) buttonsMoved();
+          list.insertBefore(card.root, there ?? null);
+        });
+
+        const agents = panes.some((p) => p.agent);
+        setText(empty, waiting.length ? "" : agents ? "No agents are waiting on you." : "No agents running.");
+        tick();
+      });
+      setInterval(tick, 1000);
+    </script>
+  </body>
+</html>

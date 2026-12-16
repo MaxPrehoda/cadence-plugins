@@ -1,0 +1,7 @@
+{
+  "name": "Agent board",
+  "description": "Agents in columns by what they are doing",
+  "version": "1.0",
+  "panels": [{ "id": "board", "title": "Board", "place": "page", "page": "index.html" }],
+  "actions": [{ "id": "open", "title": "Open the agent board", "open": "board" }]
+}

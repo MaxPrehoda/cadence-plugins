@@ -1,0 +1,10 @@
+{
+  "name": "Pull requests",
+  "description": "Click a pull request in a terminal and it opens beside it, with its checks",
+  "version": "1.0",
+  "panels": [{ "id": "pr", "title": "Pull request", "place": "split", "width": "42%", "page": "pr.html" }],
+  "commands": {
+    "view": ["gh", "pr", "view", "--json", "number,title,state,isDraft,author,body,additions,deletions,changedFiles,headRefName,baseRefName,reviewDecision,statusCheckRollup,url"]
+  },
+  "links": [{ "match": "^https://github\\.com/[^/]+/[^/]+/pull/\\d+", "open": "pr" }]
+}

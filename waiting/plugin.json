@@ -1,0 +1,10 @@
+{
+  "name": "Waiting on you",
+  "description": "Every agent waiting on you, what it asks, and buttons to answer. Its wait shows in the sidebar.",
+  "version": "1.0",
+  "panels": [
+    { "id": "waiting", "title": "Waiting on you", "place": "panel", "page": "waiting.html" },
+    { "id": "times", "place": "background", "page": "times.html" }
+  ],
+  "actions": [{ "id": "show", "title": "Show agents waiting on me", "open": "waiting" }]
+}

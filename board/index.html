@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { height: 100vh; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .col { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding: 12px; border-radius: 12px; background: var(--bg-surface); }
+  .col h2 { display: flex; justify-content: space-between; }
+  .col h2 span { color: var(--text-dim); font-weight: 400; }
+  .card { height: auto; padding: 10px 12px; text-align: left; border-radius: 9px; }
+  .card b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card small { display: block; margin-top: 2px; font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card p { margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .card p.ask { color: var(--status-needs); }
+</style>
+<script>
+  const COLUMNS = [["blocked", "Needs you"], ["working", "Working"], ["done", "Done"], ["idle", "Idle"]];
+  const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: cls ?? "" });
+  cadence.onState(({ panes, questions }) => {
+    document.body.replaceChildren(...COLUMNS.map(([state, name]) => {
+      const mine = panes.filter((p) => p.agent && (p.state === state || (state === "idle" && ["error", "unknown"].includes(p.state))));
+      const col = el("section", "", "col");
+      const head = el("h2", name);
+      head.append(el("span", mine.length));
+      col.append(head, ...mine.map((p) => {
+        const card = el("button", "", "card");
+        card.dataset.pane = p.id;
+        card.append(el("b", p.title), el("small", [p.project, p.branch].filter(Boolean).join(" · ") || p.cwd));
+        const q = questions.find((x) => x.pane === p.id);
+        if (q) card.append(el("p", q.details ?? q.prompt, "ask"));
+        else if (p.summary) card.append(el("p", p.summary));
+        card.onclick = () => cadence.focus(p.id);
+        return card;
+      }));
+      return col;
+    }));
+  });
+</script>

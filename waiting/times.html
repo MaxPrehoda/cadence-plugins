@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+  </head>
+  <body>
+    <script>
+      // Puts how long each agent has waited on its sidebar row. Runs all the time,
+      // so it works with the panel closed.
+      const tagged = new Map(); // pane id -> the words on its row
+      let questions = [];
+
+      // Same as in waiting.html.
+      function waited(since) {
+        const minutes = Math.floor((Date.now() - since) / 60_000);
+        if (minutes < 1) return "<1m";
+        if (minutes < 60) return `${minutes}m`;
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24) return `${hours}h ${minutes % 60}m`;
+        return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+      }
+
+      function update() {
+        const waiting = new Map(
+          questions.filter((q) => q.since).map((q) => [q.pane, waited(q.since)]),
+        );
+        for (const pane of tagged.keys()) {
+          if (waiting.has(pane)) continue;
+          tagged.delete(pane);
+          // The pane may have closed, and then there is no row to clear.
+          cadence.tag(pane, null).catch(() => {});
+        }
+        for (const [pane, words] of waiting) {
+          if (tagged.get(pane) === words) continue;
+          tagged.set(pane, words);
+          cadence.tag(pane, words, "needs");
+        }
+      }
+
+      cadence.onState((state) => {
+        questions = state.questions;
+        update();
+      });
+      setInterval(update, 5000);
+    </script>
+  </body>
+</html>

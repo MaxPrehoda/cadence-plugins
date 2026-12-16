@@ -1,0 +1,54 @@
+<!doctype html>
+<style>
+  body { display: flex; flex-direction: column; gap: 14px; }
+  .meta { color: var(--text-muted); }
+  .meta b { font-weight: 600; }
+  .plus { color: var(--status-done); } .minus { color: var(--status-error); }
+  .checks { display: flex; flex-direction: column; gap: 2px; }
+  .check { display: flex; gap: 8px; align-items: baseline; }
+  .check i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-ghost); }
+  .SUCCESS i { background: var(--status-done); } .FAILURE i, .ERROR i, .TIMED_OUT i { background: var(--status-error); } .PENDING i { background: var(--status-working); }
+  .check span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  pre { margin: 0; white-space: pre-wrap; font: inherit; line-height: 1.55; border-top: 1px solid var(--border-subtle); padding-top: 14px; }
+  .row { display: flex; gap: 8px; }
+</style>
+<h1 id="title">Pull request</h1>
+<p class="meta" id="meta"></p>
+<div class="checks" id="checks"></div>
+<div class="row"><button id="browser" hidden>Open in the browser</button><button id="again" hidden>Check again</button></div>
+<pre id="body"></pre>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: cls ?? "" });
+  let url;
+
+  async function load() {
+    $("meta").textContent = "Getting it from GitHub…";
+    const r = await cadence.run("view", url);
+    if (r.code !== 0) return ($("meta").textContent = r.stderr.trim() || "GitHub did not answer.");
+    const p = JSON.parse(r.stdout);
+    cadence.title(`#${p.number} ${p.title}`);
+    $("title").textContent = p.title;
+    const state = p.isDraft ? "Draft" : { OPEN: "Open", MERGED: "Merged", CLOSED: "Closed" }[p.state];
+    $("meta").replaceChildren(
+      `#${p.number} · `, el("b", state), ` · ${p.author.login} · ${p.headRefName} into ${p.baseRefName} · ${p.changedFiles} file${p.changedFiles === 1 ? "" : "s"} `,
+      el("span", `+${p.additions}`, "plus"), " ", el("span", `−${p.deletions}`, "minus"),
+    );
+    $("checks").replaceChildren(...(p.statusCheckRollup ?? []).map((c) => {
+      const s = c.conclusion || (c.state === "SUCCESS" ? "SUCCESS" : c.state) || "PENDING";
+      const row = el("div", "", `check ${s === "COMPLETED" ? "SUCCESS" : s}`);
+      row.append(el("i"), el("span", c.name || c.context), el("small", s.toLowerCase().replace("_", " ")));
+      return row;
+    }));
+    $("body").textContent = p.body || "No description.";
+  }
+
+  cadence.ready.then(() => {
+    url = cadence.args?.url.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/)?.[0];
+    if (!url) return ($("meta").textContent = "Click a pull request's link in a terminal, and it shows here.");
+    $("browser").hidden = $("again").hidden = false;
+    load();
+  });
+  $("browser").onclick = () => cadence.browse(url);
+  $("again").onclick = load;
+</script>
