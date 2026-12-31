@@ -1,0 +1,13 @@
+{
+  "name": "Trillion Club",
+  "description": "Post how many AI tokens you have used to the leaderboard at trillion-club.vercel.app",
+  "version": "1.0",
+  "platforms": ["macos"],
+  "panels": [{ "id": "post", "title": "Trillion Club", "place": "popup", "width": "440px", "height": "560px", "page": "index.html" }],
+  "commands": {
+    "count my tokens": ["/usr/bin/osascript", "-l", "JavaScript", "club.js", "count"],
+    "post to trillion-club.vercel.app": ["/usr/bin/osascript", "-l", "JavaScript", "club.js", "post"],
+    "take me off trillion-club.vercel.app": ["/usr/bin/osascript", "-l", "JavaScript", "club.js", "remove"]
+  },
+  "actions": [{ "id": "post", "title": "Post my tokens to the Trillion Club", "open": "post" }]
+}

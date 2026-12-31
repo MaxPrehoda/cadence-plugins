@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      [hidden] { display: none !important; }
+      body { font-size: 13px; display: flex; flex-direction: column; gap: 16px; padding: 24px; }
+      h1, p, dl, dd { margin: 0; }
+      h1 { font-size: 15px; }
+      .total { font: 600 27px/1.1 var(--font-mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+      .total i { font-style: normal; color: var(--text-dim); }
+      .quiet { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+      dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; padding: 12px 0; border-block: 1px solid var(--border-subtle); }
+      dt { color: var(--text-secondary); }
+      dd { font-variant-numeric: tabular-nums; }
+      form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+      label { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12px; }
+      .row { display: flex; gap: 12px; }
+      .row label { flex: 1; min-width: 0; }
+      input { width: 100%; box-sizing: border-box; }
+      .error { color: var(--status-error); }
+      .off { align-self: flex-start; }
+    </style>
+  </head>
+  <body>
+    <h1>Post your tokens to the Trillion Club</h1>
+    <p id="status" class="quiet" role="status">Adding up your tokens…</p>
+    <div id="main" hidden>
+      <p class="total" id="total"></p>
+    </div>
+    <dl id="split" hidden></dl>
+    <form id="form" hidden>
+      <div class="row">
+        <label>Name on the board<input id="name" maxlength="24" autocomplete="off" spellcheck="false" required /></label>
+        <label>X handle, optional<input id="x" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+      </div>
+      <button id="post" type="submit">Post to the board</button>
+      <p class="quiet">This makes public: the name and handle above, and your token counts by kind, by tool and by day. Your prompts, project names and files are not sent.</p>
+    </form>
+    <button id="off" class="off" type="button" hidden>Take me off the board</button>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const POST = "post to trillion-club.vercel.app", REMOVE = "take me off trillion-club.vercel.app";
+      const n = (v) => v.toLocaleString("en-US");
+      let saved = {};
+
+      function say(text, bad = false) {
+        $("status").textContent = text;
+        $("status").hidden = !text;
+        $("status").classList.toggle("error", bad);
+      }
+      async function run(...words) {
+        const r = await cadence.run(...words);
+        let out;
+        try { out = JSON.parse(r.stdout); } catch { throw new Error(r.stderr.trim() || "That didn't work. Try again."); }
+        if (out.error) throw new Error(out.error);
+        return out;
+      }
+      function busy(on) { for (const c of document.querySelectorAll("input, button")) c.disabled = on; }
+
+      /** All thirteen digits of a trillion, with the ones not reached yet dimmed. */
+      function serial(total) {
+        const text = String(total).padStart(13, "0").replace(/\B(?=(\d{3})+$)/g, ",");
+        const from = text.search(/[1-9]/);
+        const ghost = document.createElement("i");
+        ghost.textContent = text.slice(0, from);
+        $("total").replaceChildren(ghost, text.slice(from));
+        $("total").setAttribute("aria-label", `${n(total)} tokens`);
+      }
+
+      async function start() {
+        saved = (await cadence.load()) ?? {};
+        $("name").value = saved.name ?? "";
+        $("x").value = saved.x ?? "";
+        $("off").hidden = !saved.name;
+        if (saved.name) $("post").textContent = "Update my number";
+        try {
+          const c = await run("count my tokens");
+          const total = Object.values(c.tokens).reduce((a, b) => a + b, 0);
+          if (!total) return say("No Claude Code or Codex tokens on this Mac yet. Run an agent, then come back.");
+          serial(total);
+          const lines = [["Input", c.tokens.input], ["Output", c.tokens.output], ["Written to cache", c.tokens.cache_write], ["Read from cache", c.tokens.cache_read]];
+          $("split").replaceChildren(...lines.flatMap(([k, v]) => {
+            const dt = document.createElement("dt"), dd = document.createElement("dd");
+            dt.textContent = k; dd.textContent = n(v);
+            return [dt, dd];
+          }));
+          for (const id of ["main", "split", "form"]) $(id).hidden = false;
+          say("");
+        } catch (e) { say(e.message, true); }
+      }
+
+      $("form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = $("name").value.trim(), x = $("x").value.trim().replace(/^@/, "");
+        busy(true);
+        say("Posting…");
+        try {
+          const r = await run(POST, name, x);
+          await cadence.save({ name, x });
+          say(`You're #${r.rank}. Opening your note…`);
+          $("post").textContent = "Update my number";
+          $("off").hidden = false;
+          cadence.browse(r.url);
+        } catch (err) { say(err.message, true); }
+        busy(false);
+      });
+      $("off").addEventListener("click", async () => {
+        busy(true);
+        say("Taking you off…");
+        try {
+          await run(REMOVE);
+          await cadence.save({});
+          $("off").hidden = true;
+          $("post").textContent = "Post to the board";
+          say("You're off the board.");
+        } catch (err) { say(err.message, true); }
+        busy(false);
+      });
+      start();
+    </script>
+  </body>
+</html>

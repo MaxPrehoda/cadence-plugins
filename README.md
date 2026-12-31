@@ -1,12 +1,13 @@
 # Plugins for Cadence
 
-Three plugins for [Cadence](https://cadencevoice.ai), the Mac app for running coding agents. They need Cadence 0.22 or newer.
+Four plugins for [Cadence](https://cadencevoice.ai), the Mac app for running coding agents. They need Cadence 0.22 or newer.
 
 | Plugin | What it does | How to open it |
 | --- | --- | --- |
 | **Agent board** | Your agents in four columns: needs you, working, done and idle. Click one to go to its terminal. | Sidebar, or "Open the agent board" in the command palette |
 | **Waiting on you** | Every agent that is waiting for an answer, what it asks, and buttons to answer it. How long it has waited shows on its row in the sidebar. | Sidebar, or "Show agents waiting on me" in the command palette |
 | **Pull requests** | ⌘-click a GitHub pull request link in a terminal and it opens beside that terminal, with its checks and description. Needs the [GitHub CLI](https://cli.github.com), signed in. | ⌘-click a link |
+| **Trillion Club** | Posts how many tokens your agents have used to the leaderboard at [trillion-club.vercel.app](https://trillion-club.vercel.app). You see the number before it is sent. Mac only. | "Post my tokens to the Trillion Club" in the command palette |
 
 ## Install
 
@@ -18,6 +19,7 @@ Or from a terminal:
 cadence term plugin install MaxPrehoda/cadence-plugins/board
 cadence term plugin install MaxPrehoda/cadence-plugins/waiting
 cadence term plugin install MaxPrehoda/cadence-plugins/pull-requests
+cadence term plugin install MaxPrehoda/cadence-plugins/trillion-club
 ```
 
 ## Make your own
