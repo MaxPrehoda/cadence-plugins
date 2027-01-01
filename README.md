@@ -22,6 +22,16 @@ cadence term plugin install MaxPrehoda/cadence-plugins/pull-requests
 cadence term plugin install MaxPrehoda/cadence-plugins/trillion-club
 ```
 
+## Set up Cadence with an agent
+
+The `cadence-setup` skill lets Claude Code, Codex or another agent set Cadence up with you: it asks what you want, one question at a time, and does each part.
+
+```sh
+npx skills add MaxPrehoda/cadence-plugins --skill cadence-setup
+```
+
+Then tell your agent "set up Cadence".
+
 ## Make your own
 
 A plugin is a folder with a `plugin.json` and a web page. The quickest way is to ask an agent: press ⇧⌘P in Cadence and choose **Change how Cadence looks or works…**, then say what you want.
